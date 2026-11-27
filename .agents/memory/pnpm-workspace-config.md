@@ -32,3 +32,13 @@ Keep standalone npm runtime manifests free of pnpm-only catalog/workspace/link s
 **Why:** A recursive Zod update converted MCP's concrete dependency to `catalog:`. Workspace compilation and tests passed, but Docker copies that manifest into a separate npm package root, where installation failed with `EUNSUPPORTEDPROTOCOL`.
 
 **How to apply:** After recursive package updates, check manifests consumed outside the workspace as well as the workspace configuration. Preserve concrete reviewed versions at that boundary and run the standalone manifest guard before Docker builds; validate the isolated npm production install when changing those dependencies.
+
+Security overrides must cover each independently installed runtime tree, not
+only the pnpm workspace.
+
+**Why:** Docker's separate npm install resolved a vulnerable transitive version
+even after the workspace audit was clean; npm does not inherit pnpm overrides.
+
+**How to apply:** Audit standalone runtime installs as well as the lockfile.
+Keep necessary overrides in their own npm manifests, and preserve legacy
+dependency APIs when restricting an override to vulnerable modern versions.

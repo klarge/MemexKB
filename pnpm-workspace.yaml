@@ -94,7 +94,7 @@ overrides:
   '@expo/plist>@xmldom/xmldom': 0.8.15
   '@expo/xcpretty>js-yaml': 4.3.2
   '@istanbuljs/load-nyc-config>js-yaml': 3.15.2
-  '@modelcontextprotocol/sdk>hono': 4.13.7
+  '@modelcontextprotocol/sdk>hono': 4.13.22
   '@node-saml/node-saml>@xmldom/xmldom': 0.8.15
   '@tailwindcss/oxide>@tailwindcss/oxide-android-arm64': '-'
   '@tailwindcss/oxide>@tailwindcss/oxide-darwin-arm64': '-'
@@ -108,7 +108,7 @@ overrides:
   '@tailwindcss/oxide>@tailwindcss/oxide-win32-x64-msvc': '-'
   # Typography's selector parser retains its public API in the patched 7.x line.
   '@tailwindcss/typography>postcss-selector-parser': 7.1.6
-  ajv>fast-uri: 3.1.8
+  ajv>fast-uri: 3.1.9
   browserslist: 4.28.7
   compression: 1.8.2
   esbuild: 0.28.1
@@ -138,9 +138,11 @@ overrides:
   esbuild>@esbuild/win32-arm64: '-'
   esbuild>@esbuild/win32-ia32: '-'
   esbuild>@esbuild/win32-x64: '-'
-  express-rate-limit>ip-address: 10.7.1
+  express-rate-limit>ip-address: 10.7.6
   express>body-parser: 2.4.0
   fast-copy: 4.1.0
+  # Preserve callback-based glob 7; only modern glob APIs are affected.
+  'glob@>=9.0.0 <14.0.2': 14.0.6
   http-cache-semantics: 4.3.0
   # No published image-size version fixes GHSA-5p2g-fcmc-qvqq or
   # GHSA-w3rx-r6r6-pgpr, so Metro uses a compatible local adapter.
@@ -157,16 +159,16 @@ overrides:
   lightningcss>lightningcss-win32-x64-msvc: '-'
   markdown-it: 14.3.3
   markdown-it>linkify-it: 5.0.2
-  minimatch@10.2.5>brace-expansion: 5.0.12
+  # Modern minimatch retains its named exports; legacy 3.x remains unchanged.
+  'minimatch@>=7.0.0 <11.0.1': 11.0.9
   minimatch@3.1.5>brace-expansion: 1.1.21
-  minimatch@9.0.9>brace-expansion: 2.1.7
   nanoid@3.3.12: 3.3.18
   orval>js-yaml: 4.3.2
   plist>@xmldom/xmldom: 0.9.12
   postcss: 8.5.23
   proxy-addr: 2.0.8
-  qs: 6.16.0
-  query-string>decode-uri-component: 0.5.0
+  qs: 6.17.1
+  query-string>decode-uri-component: 0.5.1
   rollup>@rollup/rollup-android-arm-eabi: '-'
   rollup>@rollup/rollup-android-arm64: '-'
   rollup>@rollup/rollup-darwin-arm64: '-'

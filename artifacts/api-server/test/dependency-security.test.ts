@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { LoginBody, CreateGroupBody, ListArticlesQueryParams } from "@workspace/api-zod";
+import { sanitizeArticleHtml } from "../src/lib/sanitize";
 
 test("the lockfile keeps every GitHub-reported dependency on a patched release", () => {
   const lock = readFileSync(new URL("../../../pnpm-lock.yaml", import.meta.url), "utf8");
@@ -16,6 +17,13 @@ test("the lockfile keeps every GitHub-reported dependency on a patched release",
     multer: "2.5.0",
     "body-parser": "2.4.0",
     undici: "6.29.1",
+    nodemailer: "10.6.1",
+    "sanitize-html": "2.18.2",
+    "decode-uri-component": "0.5.1",
+    "ip-address": "10.7.6",
+    qs: "6.17.1",
+    "fast-uri": "3.1.9",
+    hono: "4.13.22",
   };
   for (const [name, minimum] of Object.entries(minimums)) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -28,6 +36,53 @@ test("the lockfile keeps every GitHub-reported dependency on a patched release",
       assert.ok(comparison >= 0, `${name}@${version} must be at least ${minimum}`);
     }
   }
+});
+
+test("modern glob and minimatch are patched without replacing their legacy APIs", () => {
+  const lock = readFileSync(new URL("../../../pnpm-lock.yaml", import.meta.url), "utf8");
+  for (const [name, legacyMajor, patchedMajor, patchedMinor, patchedPatch] of [
+    ["glob", 7, 14, 0, 2],
+    ["minimatch", 3, 11, 0, 1],
+  ] as const) {
+    const versions = [...lock.matchAll(new RegExp(`^  ${name}@(\\d+)\\.(\\d+)\\.(\\d+):$`, "gm"))];
+    assert.ok(versions.length, `${name} must be present`);
+    for (const [, major, minor, patch] of versions) {
+      const actual = [Number(major), Number(minor), Number(patch)];
+      if (actual[0] === legacyMajor) continue;
+      const minimum = [patchedMajor, patchedMinor, patchedPatch];
+      const comparison = actual.reduce((result, part, index) => result || part - minimum[index], 0);
+      assert.ok(comparison >= 0, `${name}@${actual.join(".")} must be patched`);
+    }
+  }
+});
+
+test("Docker installs the same patched SMTP dependency as the workspace", () => {
+  const docker = readFileSync(new URL("../../../Dockerfile", import.meta.url), "utf8");
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const runtime = JSON.parse(readFileSync(new URL("../../../docker/runtime-package.json", import.meta.url), "utf8"));
+  assert.ok(docker.includes("COPY docker/runtime-package.json ./package.json"));
+  assert.ok(docker.includes("npm install --omit=dev --no-package-lock"));
+  assert.equal(runtime.dependencies.nodemailer, manifest.dependencies.nodemailer.replace(/^\^/, ""));
+  assert.equal(runtime.overrides.minimatch, "11.0.9");
+  for (const specifier of Object.values(runtime.dependencies) as string[]) {
+    assert.doesNotMatch(specifier, /^(?:catalog|workspace|link):/);
+  }
+});
+
+test("the upgraded HTML sanitizer rejects active markup and preserves article metadata", () => {
+  const cleaned = sanitizeArticleHtml(
+    '<meta http-equiv="refresh" content="0;url=javascript:alert(1)">' +
+    '<svg><animate attributeName="href" values="javascript:alert(1)"></animate></svg>' +
+    '<a href="javascript:alert(1)" onclick="alert(1)">Link</a>' +
+    '<div class="infobox" data-title="Summary" data-rows="[]"><p>Article text</p></div>' +
+    '<img src="/api/uploads/diagram.png" data-diagram="drawio" alt="Diagram">' +
+    '<sup data-citation-id="c-abc" data-citation-url="https://example.test/source">1</sup>',
+  );
+  assert.doesNotMatch(cleaned, /javascript:|onclick|<meta|<svg|<animate/i);
+  assert.ok(cleaned.includes('data-title="Summary"'));
+  assert.ok(cleaned.includes("<p>Article text</p>"));
+  assert.ok(cleaned.includes('data-diagram="drawio"'));
+  assert.ok(cleaned.includes('data-citation-url="https://example.test/source"'));
 });
 
 test("oversized constrained arrays are rejected before validating their elements", () => {

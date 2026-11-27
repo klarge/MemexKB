@@ -1,0 +1,14 @@
+{
+  "name": "memex-docker-runtime",
+  "private": true,
+  "dependencies": {
+    "archiver": "^8.0.0",
+    "unzipper": "^0.12.3",
+    "pdfkit": "^0.18.0",
+    "nodemailer": "10.6.1",
+    "playwright-core": "1.63.0"
+  },
+  "overrides": {
+    "minimatch": "11.0.9"
+  }
+}

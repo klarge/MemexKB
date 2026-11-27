@@ -54,12 +54,9 @@ WORKDIR /app
 # The MCP server has its own production dependency tree under /app/mcp.
 # All other runtime dependencies (express, pino, drizzle-orm, etc.) are already
 # compiled inline into dist/index.mjs by esbuild.
-RUN npm install --no-save \
-    archiver@^8.0.0 \
-    unzipper@^0.12.3 \
-    pdfkit@^0.18.0 \
-    nodemailer@10.0.15 \
-    playwright-core@1.63.0
+# This standalone npm tree does not inherit pnpm-workspace.yaml overrides.
+COPY docker/runtime-package.json ./package.json
+RUN npm install --omit=dev --no-package-lock
 
 # Compiled API server bundle + pino worker thread files
 COPY --from=builder /app/artifacts/api-server/dist ./dist
