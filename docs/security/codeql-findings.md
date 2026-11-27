@@ -1,6 +1,7 @@
 # CodeQL findings review
 
-This review addresses the screenshot containing alerts 185 through 166 and alert 7.
+This review covers the latest eight-alert screenshot as well as the earlier
+screenshot containing alerts 185 through 166 and alert 7.
 Line numbers in GitHub may refer to older revisions. Changes are implemented locally;
 GitHub must analyze the updated revision before their alert status can be confirmed.
 No query or test directory has been excluded from scanning.
@@ -9,6 +10,8 @@ No query or test directory has been excluded from scanning.
 
 | Findings | Resolution |
 | --- | --- |
+| 186: polynomial trailing-slash regex in SMTP configuration | Reuse the linear trailing-character helper instead of a regex. An isolated integration test saves a URL containing 1,500 trailing slashes through the administrator endpoint and verifies the persisted URL preserves its interior path. |
+| 183, 169: cleartext sensitive cookies in OAuth and native SSO test fixtures | Run both isolated authentication fixtures over actual HTTPS with short-lived local certificates. Set session cookies to Secure, HttpOnly and SameSite=Lax, and assert the Secure and HttpOnly flags on issued cookies. Child processes explicitly trust only the fixture certificate using NODE_EXTRA_CA_CERTS; TLS certificate verification remains enabled. Temporary certificate files are removed after the tests. Production cookie settings are unchanged. |
 | 185, 184: URL substring checks in OAuth tests | Parse CSP directives and compare the complete `form-action` source list. Validate login redirects using exact URL origin and pathname comparisons. |
 | 177, 176: missing rate limits in the OAuth test fixture | Install an actual Express rate limiter before every fixture route, including discovery and administration stubs. |
 | 175–172: missing rate limits on public discovery endpoints | All four `/.well-known/` OAuth aliases now share one 120-request/minute IP quota. A dedicated test confirms HTTP 429 and Retry-After across aliases, while session checks remain available. |

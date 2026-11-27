@@ -4,13 +4,14 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { withIsolatedBackupSchema } from "./helpers/isolated-backup-schema";
+import { withTestHttps } from "./helpers/https-fixture";
 
 test("Native SSO uses signed providers and isolated, expiring one-use grants", {
   skip: !process.env.DATABASE_URL && "An initialized PostgreSQL application schema is required",
   timeout: 120_000,
 }, async () => {
-  await withIsolatedBackupSchema(async (schema, databaseUrl) => {
-    const env = { ...process.env, DATABASE_URL: databaseUrl, MOBILE_SSO_TEST_SCHEMA: schema };
+  await withTestHttps(async tls => withIsolatedBackupSchema(async (schema, databaseUrl) => {
+    const env = { ...process.env, ...tls, DATABASE_URL: databaseUrl, MOBILE_SSO_TEST_SCHEMA: schema };
     delete env.NODE_TEST_CONTEXT;
     const { stdout } = await promisify(execFile)(process.execPath, [
       "--import", "tsx", "--test", "--test-reporter=tap",
@@ -20,5 +21,5 @@ test("Native SSO uses signed providers and isolated, expiring one-use grants", {
     assert.match(stdout, /# fail 0/);
     assert.match(stdout, /ok .*signed SAML handoff/);
     assert.match(stdout, /ok .*OIDC handoff/);
-  });
+  }));
 });

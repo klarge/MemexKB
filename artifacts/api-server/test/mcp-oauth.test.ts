@@ -4,12 +4,13 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { withIsolatedBackupSchema } from "./helpers/isolated-backup-schema";
+import { withTestHttps } from "./helpers/https-fixture";
 
 test("MCP OAuth isolates employee permissions and secures token lifecycle", {
   skip: !process.env.DATABASE_URL && "An initialized PostgreSQL schema is required", timeout: 120_000,
 }, async () => {
-  await withIsolatedBackupSchema(async (schema, databaseUrl) => {
-    const env = { ...process.env, DATABASE_URL: databaseUrl, OAUTH_TEST_SCHEMA: schema };
+  await withTestHttps(async tls => withIsolatedBackupSchema(async (schema, databaseUrl) => {
+    const env = { ...process.env, ...tls, DATABASE_URL: databaseUrl, OAUTH_TEST_SCHEMA: schema };
     delete env.NODE_TEST_CONTEXT;
     const { stdout } = await promisify(execFile)(process.execPath, [
       "--import", "tsx", "--test", "--test-reporter=tap",
@@ -18,5 +19,5 @@ test("MCP OAuth isolates employee permissions and secures token lifecycle", {
     process.stdout.write(stdout);
     assert.match(stdout, /ok .*employee permissions/);
     assert.match(stdout, /# fail 0/);
-  });
+  }));
 });

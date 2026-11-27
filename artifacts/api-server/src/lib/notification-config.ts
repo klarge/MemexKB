@@ -3,6 +3,7 @@ import nodemailer from "nodemailer";
 import { db, siteSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { trimTrailingCharacter } from "./string-boundaries";
 
 const SETTINGS_KEY = "notification_smtp";
 export const smtpInputSchema = z.object({
@@ -58,7 +59,7 @@ export async function saveSmtpSettings(input: z.infer<typeof smtpInputSchema>) {
   const previous = await readSmtpSettings();
   const { password, clearPassword, ...fields } = input;
   const config: StoredSmtp = {
-    ...fields, appUrl: fields.appUrl.replace(/\/+$/, ""),
+    ...fields, appUrl: trimTrailingCharacter(fields.appUrl, "/"),
     encryptedPassword: clearPassword ? undefined : password ? encryptSmtpPassword(password) : previous.encryptedPassword,
   };
   await db.insert(siteSettingsTable).values({ key: SETTINGS_KEY, value: JSON.stringify(config) })

@@ -73,6 +73,11 @@ try {
   const stored = await readSmtpSettings();
   assert.notEqual(stored.encryptedPassword, input.password);
   assert.equal(decryptSmtpPassword(stored.encryptedPassword!), input.password);
+  const slashSettings = await ok(admin.id, "PUT", "/admin/notifications", {
+    ...input, password: "", appUrl: "https://app.example.test/team/path" + "/".repeat(1500),
+  });
+  assert.equal(slashSettings.appUrl, "https://app.example.test/team/path");
+  assert.equal((await readSmtpSettings()).appUrl, "https://app.example.test/team/path");
   await ok(admin.id, "PUT", "/admin/notifications", { ...input, password: "" });
   assert.equal((await readSmtpSettings()).encryptedPassword, stored.encryptedPassword);
   await ok(admin.id, "PUT", "/admin/notifications", { ...input, password: "", clearPassword: true });

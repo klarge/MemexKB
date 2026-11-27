@@ -7,6 +7,7 @@ import connectPgSimple from "connect-pg-simple";
 import { eq, sql } from "drizzle-orm";
 import { db, pool, mobileSsoTable, ssoConfigsTable, usersTable } from "@workspace/db";
 import { csrfProtection } from "../../src/lib/csrf";
+import { createTestHttpsServer } from "./https-fixture";
 import { pkceChallenge, opaqueToken, tokenHash } from "../../src/lib/mobile-sso";
 import { withEphemeralIdp, samlResponse } from "./saml-fixtures";
 import { withOidcFixture } from "./oidc-fixture";
@@ -28,13 +29,14 @@ test("Native SSO isolated provider flows", async t => {
   app.use(express.json());
   app.use(express.urlencoded({ extended: false }));
   const store = new PgSession({ pool, schemaName: schema, tableName: "user_sessions", createTableIfMissing: true });
-  app.use(session({ store, secret: opaqueToken(), saveUninitialized: false, resave: false }));
+  app.use(session({ store, secret: opaqueToken(), saveUninitialized: false, resave: false,
+    cookie: { secure: true, httpOnly: true, sameSite: "lax" } }));
   app.use("/api", ssoRouter, mobileRouter, authRouter, providersRouter);
-  const server = app.listen(0, "127.0.0.1");
+  const server = createTestHttpsServer(app).listen(0, "127.0.0.1");
   await new Promise<void>(resolve => server.once("listening", resolve));
   const address = server.address();
   assert.ok(address && typeof address !== "string");
-  const base = `http://127.0.0.1:${address.port}`;
+  const base = `https://127.0.0.1:${address.port}`;
   const request = (path: string, init: RequestInit = {}) => fetch(base + path, { ...init, redirect: "manual" });
   const post = (path: string, body: unknown, cookie?: string) => request(path, {
     method: "POST", headers: { "Content-Type": "application/json", "X-Memex-Client": "native", ...(cookie ? { Cookie: cookie } : {}) },
@@ -120,6 +122,8 @@ test("Native SSO isolated provider flows", async t => {
         assert.deepEqual(results.map(r => r.status).sort(), [200, 400]);
         const success = results.find(r => r.status === 200)!;
         const user = await success.json();
+        assert.match(success.headers.get("set-cookie")!, /;\s*Secure(?:;|$)/i);
+        assert.match(success.headers.get("set-cookie")!, /;\s*HttpOnly(?:;|$)/i);
         const cookie = success.headers.get("set-cookie")!.split(";")[0];
         assert.equal((await (await request("/api/auth/me", { headers: { Cookie: cookie } })).json()).id, user.id);
         assert.equal((await db.select().from(usersTable).where(eq(usersTable.id, user.id)))[0].ssoOnly, true);

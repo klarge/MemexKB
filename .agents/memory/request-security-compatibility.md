@@ -44,3 +44,15 @@ production and isolated fixtures even though they installed the tested gate.
 then document a targeted false-positive disposition when appropriate. Do not add
 dummy CSRF markers, change the client protocol, or disable the whole query to
 silence the warning. The repository's security review contains the evidence.
+
+Authentication fixtures should exercise Secure cookies over real TLS without
+disabling certificate verification.
+
+**Why:** Plain HTTP fixtures generated cookie security alerts despite being
+isolated. Fixture clients include multiple HTTP libraries and child processes;
+per-client trust overrides can leave some requests unprotected or broken.
+
+**How to apply:** Supply a temporary certificate through NODE_EXTRA_CA_CERTS
+when starting the isolated child process so every client inherits the trust.
+Do not disable TLS verification or change production cookie policy to satisfy
+a test-only alert.

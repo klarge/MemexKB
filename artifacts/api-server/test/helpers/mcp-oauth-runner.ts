@@ -16,6 +16,7 @@ import articlesRouter from "../../src/routes/articles";
 import { csrfProtection } from "../../src/lib/csrf";
 import { enforceApiTokenAccess, requireAuth } from "../../src/lib/auth";
 import { newOAuthSecret, pkceChallenge, hashOAuth } from "../../src/lib/oauth";
+import { createTestHttpsServer } from "./https-fixture";
 
 test("OAuth PKCE, live employee permissions, MCP identity and revocation", async () => {
   const schema = process.env.OAUTH_TEST_SCHEMA;
@@ -41,15 +42,16 @@ test("OAuth PKCE, live employee permissions, MCP identity and revocation", async
   app.use("/api", csrfProtection());
   app.use(express.json()); app.use(express.urlencoded({ extended: false }));
   const store = new session.MemoryStore();
-  app.use(session({ store, secret: newOAuthSecret(), resave: false, saveUninitialized: false }));
+  app.use(session({ store, secret: newOAuthSecret(), resave: false, saveUninitialized: false,
+    cookie: { secure: true, httpOnly: true, sameSite: "lax" } }));
   app.use("/api/oauth", oauthRouter);
   app.get("/.well-known/oauth-authorization-server/api/oauth", oauthDiscovery);
   app.use("/api", enforceApiTokenAccess, authRouter, articlesRouter);
   app.get("/api/admin/test", requireAuth, (_req, res) => res.json({ secret: "administration" }));
-  const server = app.listen(0, "127.0.0.1");
+  const server = createTestHttpsServer(app).listen(0, "127.0.0.1");
   await new Promise<void>(resolve => server.once("listening", resolve));
   const address = server.address(); assert.ok(address && typeof address !== "string");
-  const base = `http://127.0.0.1:${address.port}`, resource = `${base}/mcp`;
+  const base = `https://127.0.0.1:${address.port}`, resource = `${base}/mcp`;
   const request = (path: string, init: RequestInit = {}) => fetch(base + path, { ...init, redirect: "manual" });
   const form = (path: string, body: Record<string, string>, cookie?: string, origin = base) =>
     request(path, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", ...(cookie ? { Cookie: cookie, ...(origin ? { Origin: origin } : {}) } : {}) }, body: new URLSearchParams(body) });
@@ -62,6 +64,8 @@ test("OAuth PKCE, live employee permissions, MCP identity and revocation", async
       body: JSON.stringify({ email, password }),
     });
     assert.equal(response.status, 200);
+    assert.match(response.headers.get("set-cookie")!, /;\s*Secure(?:;|$)/i);
+    assert.match(response.headers.get("set-cookie")!, /;\s*HttpOnly(?:;|$)/i);
     return response.headers.get("set-cookie")!.split(";")[0];
   };
   let mcp: ReturnType<typeof spawn> | undefined;
