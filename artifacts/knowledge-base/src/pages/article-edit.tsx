@@ -54,6 +54,7 @@ import { AREA_BASE, AREA_KIND, KIND_AREA, KIND_LABEL, normalizeKind, type Conten
 import { flattenSubjects } from "@/lib/policy-subjects";
 import { useSiteSettings } from "@/lib/site-settings";
 import { ProcedureStepsEditor, cleanSteps, validateSteps, type StepDraft } from "@/components/procedure-steps-editor";
+import { uploadArticleImage, uploadInlineDataImages } from "@/lib/article-image-upload";
 
 const ResizableImage = Image.extend({
   addAttributes() {
@@ -122,6 +123,34 @@ function metaPayloadFor(kind: string, subject: number | null, steps: StepDraft[]
 }
 function metaKeyFor(kind: string, subject: number | null, steps: StepDraft[]): string {
   return JSON.stringify(metaPayloadFor(kind, subject, steps));
+}
+
+function replaceEditorDataImages(
+  editorInstance: { isDestroyed: boolean; state: { doc: { descendants: (cb: (node: { type: { name: string }; attrs: Record<string, unknown> }, pos: number) => void) => void }; tr: { setNodeMarkup: (pos: number, type: undefined, attrs: Record<string, unknown>) => unknown; setMeta: (key: string, value: unknown) => unknown } }; view: { dispatch: (tr: unknown) => void } },
+  replacements: Map<string, string>,
+): void {
+  if (editorInstance.isDestroyed || replacements.size === 0) return;
+  const { tr } = editorInstance.state;
+  let changed = false;
+  editorInstance.state.doc.descendants((node, pos) => {
+    if (node.type.name === "image" && typeof node.attrs.src === "string") {
+      const nextUrl = replacements.get(node.attrs.src);
+      if (nextUrl) {
+        tr.setNodeMarkup(pos, undefined, { ...node.attrs, src: nextUrl });
+        changed = true;
+      }
+    } else if (node.type.name === "infobox" && typeof node.attrs.image === "string") {
+      const nextUrl = replacements.get(node.attrs.image);
+      if (nextUrl) {
+        tr.setNodeMarkup(pos, undefined, { ...node.attrs, image: nextUrl });
+        changed = true;
+      }
+    }
+  });
+  if (changed) {
+    tr.setMeta("addToHistory", false);
+    editorInstance.view.dispatch(tr);
+  }
 }
 
 export default function ArticleEdit({ params, area = "knowledge" }: { params?: { slug?: string; userId?: string; logSlug?: string; projectId?: string }; area?: ContentArea }) {
@@ -382,6 +411,7 @@ export default function ArticleEdit({ params, area = "knowledge" }: { params?: {
 
   // ─── Wikilink items ref ───────────────────────────────────────────────────────
   const wikilinkItemsRef = useRef<WikilinkItem[]>([]);
+  const editorRef = useRef<ReturnType<typeof useEditor>>(null);
   useEffect(() => {
     wikilinkItemsRef.current = (articlesData?.articles ?? []).map((a) => ({
       slug: a.slug,
@@ -473,32 +503,94 @@ export default function ArticleEdit({ params, area = "knowledge" }: { params?: {
       },
       handlePaste: (view, event) => {
         const items = Array.from(event.clipboardData?.items || []);
+        const imageFiles: File[] = [];
         for (const item of items) {
           if (item.type.startsWith("image/")) {
-            event.preventDefault();
             const file = item.getAsFile();
-            if (file) {
-              const fd = new FormData();
-              fd.append("file", file);
-              fetch("/api/articles/images", { method: "POST", body: fd })
-                .then((r) => r.json())
-                .then((data: { url: string }) => {
-                  const { schema } = view.state;
-                  const node = schema.nodes.image.create({ src: data.url });
-                  const tr = view.state.tr.replaceSelectionWith(node);
-                  view.dispatch(tr);
-                })
-                .catch(() => {});
-            }
-            return true;
+            if (file) imageFiles.push(file);
           }
         }
+        if (imageFiles.length === 0) {
+          for (const file of Array.from(event.clipboardData?.files || [])) {
+            if (file.type.startsWith("image/")) imageFiles.push(file);
+          }
+        }
+        if (imageFiles.length > 0) {
+          event.preventDefault();
+          void (async () => {
+            for (const file of imageFiles) {
+              try {
+                const url = await uploadArticleImage(file);
+                const { schema } = view.state;
+                const node = schema.nodes.image.create({ src: url });
+                const tr = view.state.tr.replaceSelectionWith(node);
+                view.dispatch(tr);
+              } catch (error) {
+                toast({
+                  title: "Image upload failed",
+                  description: error instanceof Error ? error.message : "Please try again.",
+                  variant: "destructive",
+                });
+              }
+            }
+          })();
+          return true;
+        }
+        const pastedHtml = event.clipboardData?.getData("text/html") ?? "";
+        if (pastedHtml.includes("data:image/")) {
+          window.setTimeout(() => {
+            const currentEditor = editorRef.current;
+            if (!currentEditor || currentEditor.isDestroyed) return;
+            void uploadInlineDataImages(currentEditor.getHTML())
+              .then(({ replacements }) => {
+                replaceEditorDataImages(currentEditor as never, replacements);
+              })
+              .catch((error) => {
+                toast({
+                  title: "Image upload failed",
+                  description: error instanceof Error ? error.message : "Please try again.",
+                  variant: "destructive",
+                });
+              });
+          }, 0);
+        }
         return false;
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        if (moved) return false;
+        const imageFiles = Array.from(event.dataTransfer?.files || []).filter((file) =>
+          file.type.startsWith("image/"),
+        );
+        if (imageFiles.length === 0) return false;
+        event.preventDefault();
+        const dropCoords = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        let insertPos = dropCoords?.pos ?? view.state.selection.from;
+        void (async () => {
+          for (const file of imageFiles) {
+            try {
+              const url = await uploadArticleImage(file);
+              const { schema } = view.state;
+              const node = schema.nodes.image.create({ src: url });
+              const boundedPos = Math.min(insertPos, view.state.doc.content.size);
+              const tr = view.state.tr.insert(boundedPos, node);
+              view.dispatch(tr);
+              insertPos = boundedPos + node.nodeSize;
+            } catch (error) {
+              toast({
+                title: "Image upload failed",
+                description: error instanceof Error ? error.message : "Please try again.",
+                variant: "destructive",
+              });
+            }
+          }
+        })();
+        return true;
       },
     },
   });
 
   // ─── Load article into form ────────────────────────────────────────────────
+  editorRef.current = editor;
   useEffect(() => {
     if (!article || isNew || !editor || loadedArticleKeyRef.current === editorArticleKey) return;
 
@@ -598,6 +690,11 @@ export default function ArticleEdit({ params, area = "knowledge" }: { params?: {
 
       setAutosaveStatus("saving");
       try {
+        const promoted = await uploadInlineDataImages(currentContent);
+        const contentToSave = promoted.html;
+        if (promoted.replacements.size > 0) {
+          replaceEditorDataImages(editor as never, promoted.replacements);
+        }
         const res = await fetch(`/api/articles/${articleSlug}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -605,7 +702,7 @@ export default function ArticleEdit({ params, area = "knowledge" }: { params?: {
           body: JSON.stringify({
             saveMode: "autosave",
             title: currentTitle,
-            content: currentContent,
+            content: contentToSave,
             groupIds: isLog || isProjectDocument ? undefined : groupsRef.current,
              visibility: isLog || isProjectDocument ? undefined : visibility,
             tagIds: tagsRef.current,
@@ -614,7 +711,7 @@ export default function ArticleEdit({ params, area = "knowledge" }: { params?: {
         });
         if (!res.ok) throw new Error("autosave failed");
         const savedArticle = await res.json();
-        lastSavedRef.current = { title: currentTitle, content: currentContent };
+        lastSavedRef.current = { title: currentTitle, content: contentToSave };
         if (metaDirty) lastSavedMetaRef.current = metaKey;
         setAutosaveStatus("saved");
         // Keep other views in sync without refetching the article being edited.
@@ -782,7 +879,23 @@ export default function ArticleEdit({ params, area = "knowledge" }: { params?: {
     // Cancel any pending autosave
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
 
-    const content = editor?.getHTML() || "";
+    let content = editor?.getHTML() || "";
+    if (content.includes("data:image/")) {
+      try {
+        const promoted = await uploadInlineDataImages(content);
+        content = promoted.html;
+        if (editor && promoted.replacements.size > 0) {
+          replaceEditorDataImages(editor as never, promoted.replacements);
+        }
+      } catch (error) {
+        toast({
+          title: "Image upload failed",
+          description: error instanceof Error ? error.message : "Could not upload embedded images.",
+          variant: "destructive",
+        });
+        return;
+      }
+    }
 
     if (kind === "policy" && !policySubjectId) {
       toast({ title: "Category required", description: "Choose a category for this policy.", variant: "destructive" });
@@ -928,25 +1041,11 @@ export default function ArticleEdit({ params, area = "knowledge" }: { params?: {
     }
 
     if (!imageFile) return;
-    if (!["image/jpeg", "image/png", "image/gif", "image/webp"].includes(imageFile.type)) {
-      toast({ title: "Choose a JPEG, PNG, GIF, or WebP image", variant: "destructive" });
-      return;
-    }
-    if (imageFile.size > 10 * 1024 * 1024) {
-      toast({ title: "Image must be 10 MB or smaller", variant: "destructive" });
-      return;
-    }
 
     setIsImageUploading(true);
     try {
-      const form = new FormData();
-      form.append("file", imageFile);
-      const response = await fetch("/api/articles/images", { method: "POST", body: form });
-      const result = await response.json().catch(() => null) as { url?: string; error?: string } | null;
-      if (!response.ok || !result?.url) {
-        throw new Error(result?.error || "Could not upload image.");
-      }
-      insertImage(result.url);
+      const url = await uploadArticleImage(imageFile);
+      insertImage(url);
     } catch (error) {
       toast({ title: "Image upload failed", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
     } finally {
@@ -1403,7 +1502,7 @@ export default function ArticleEdit({ params, area = "knowledge" }: { params?: {
               <Label className="mb-2 block">Editor Tips</Label>
               <ul className="text-xs text-muted-foreground space-y-2 list-disc pl-4">
                 <li>Type <kbd className="bg-muted px-1 rounded border">[[</kbd> to link to another article with autocomplete.</li>
-                <li>You can paste images directly into the editor.</li>
+                <li>You can paste or drag and drop images directly into the editor.</li>
                 <li>Drag the corner handle of any image to resize it.</li>
               </ul>
             </CardContent>

@@ -10,6 +10,7 @@ import { fileURLToPath } from "url";
 import YAML from "yamljs";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { apiErrorHandler } from "./lib/api-error-handler";
 import { diagramAssetHeaders, diagramStaticAssets } from "./lib/diagram-assets";
 import { enforceApiTokenAccess } from "./lib/auth";
 import rateLimit from "express-rate-limit";
@@ -206,6 +207,7 @@ app.get("/favicon.ico", (_req, res) => {
 });
 
 app.use("/api", router);
+app.use("/api", apiErrorHandler);
 
 // Serve the pre-built frontend SPA when STATIC_DIR is set (Docker / production).
 // All non-/api requests fall through to index.html so client-side routing works.

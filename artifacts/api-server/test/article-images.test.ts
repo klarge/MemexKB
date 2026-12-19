@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import express from "express";
 import { attachReferencedArticleImages, ArticleImageAttachmentError } from "../src/lib/article-images";
+import { apiErrorHandler } from "../src/lib/api-error-handler";
 import { sanitizeArticleHtml } from "../src/lib/sanitize";
 
 type Transaction = Parameters<typeof attachReferencedArticleImages>[0];
@@ -62,4 +64,29 @@ test("another user's unattached diagram cannot be claimed", async () => {
   await assert.rejects(attachReferencedArticleImages(tx, '<img src="/api/articles/images/42">', 12, 1, "editor"),
     (error: unknown) => error instanceof ArticleImageAttachmentError && error.status === 403);
   assert.equal(state().attachedTo, null);
+});
+
+test("oversized JSON API requests return structured JSON 413 instead of Express HTML", async () => {
+  const app = express();
+  app.use(express.json({ limit: "1kb" }));
+  app.patch("/api/articles/:slug", (_req, res) => { res.json({ ok: true }); });
+  app.use("/api", apiErrorHandler);
+
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/articles/demo`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: "x".repeat(4096) }),
+    });
+    assert.equal(response.status, 413);
+    assert.match(response.headers.get("content-type") ?? "", /application\/json/i);
+    const payload = await response.json() as { error?: string };
+    assert.match(payload.error ?? "", /too large/i);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
