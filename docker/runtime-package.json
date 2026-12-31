@@ -3,7 +3,7 @@
   "private": true,
   "dependencies": {
     "archiver": "^8.0.0",
-    "unzipper": "^0.12.3",
+    "unzipper": "^0.12.5",
     "pdfkit": "^0.18.0",
     "nodemailer": "10.6.1",
     "playwright-core": "1.63.0"

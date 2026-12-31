@@ -8,11 +8,16 @@ import { sanitizeArticleHtml } from "../src/lib/sanitize";
 test("the lockfile keeps every GitHub-reported dependency on a patched release", () => {
   const lock = readFileSync(new URL("../../../pnpm-lock.yaml", import.meta.url), "utf8");
   const minimums: Record<string, string> = {
-    "node-forge": "1.4.3",
+    "node-forge": "1.6.0",
+    "cross-spawn": "7.1.2",
+    unzipper: "0.12.5",
+    domutils: "4.1.2",
+    "probe-image-size": "7.6.0",
+    tar: "8.2.3",
     "@modelcontextprotocol/sdk": "1.32.0",
     zod: "4.6.6",
     vite: "7.3.7",
-    dompurify: "3.4.17",
+    dompurify: "3.5.2",
     "markdown-it": "14.3.3",
     multer: "2.5.0",
     "body-parser": "2.4.0",
@@ -35,6 +40,21 @@ test("the lockfile keeps every GitHub-reported dependency on a patched release",
       const comparison = actual.reduce((result, part, index) => result || part - required[index], 0);
       assert.ok(comparison >= 0, `${name}@${version} must be at least ${minimum}`);
     }
+  }
+});
+
+test("every ws release line in the lockfile is patched", () => {
+  const lock = readFileSync(new URL("../../../pnpm-lock.yaml", import.meta.url), "utf8");
+  const patched: Record<string, [number, number]> = { "6": [2, 9], "7": [5, 16], "8": [23, 4] };
+  const versions = [...lock.matchAll(/^  ws@(\d+)\.(\d+)\.(\d+):$/gm)];
+  assert.ok(versions.length, "ws must be present");
+  for (const [, major, minor, patch] of versions) {
+    const minimum = patched[major];
+    if (!minimum) { assert.ok(Number(major) > 8, `ws ${major}.x has no patched release`); continue; }
+    assert.ok(
+      Number(minor) > minimum[0] || (Number(minor) === minimum[0] && Number(patch) >= minimum[1]),
+      `ws@${major}.${minor}.${patch} must be patched`,
+    );
   }
 });
 

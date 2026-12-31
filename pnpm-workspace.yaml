@@ -74,6 +74,10 @@ onlyBuiltDependencies:
   - msw
   - unrs-resolver
 
+patchedDependencies:
+  # Lets Expo CLI's template extraction work with the patched tar 8.
+  '@expo/cli': patches/@expo__cli.patch
+
 overrides:
   # Security-patched transitive dependencies whose direct parents have not
   # released compatible updates yet.
@@ -111,6 +115,10 @@ overrides:
   ajv>fast-uri: 3.1.9
   browserslist: 4.28.7
   compression: 1.8.2
+  cross-spawn: 7.1.2
+  # domutils has no patched 2.x/3.x line. 4.x drops the domhandler re-exports
+  # (isTag, hasChildren, ...); no current dependency calls them at runtime.
+  domutils: 4.1.2
   esbuild: 0.28.1
   # replit uses linux-x64 only, we can exclude all other platforms
   esbuild>@esbuild/aix-ppc64: '-'
@@ -167,6 +175,7 @@ overrides:
   plist>@xmldom/xmldom: 0.9.12
   postcss: 8.5.23
   proxy-addr: 2.0.8
+  node-forge: 1.6.0
   qs: 6.17.1
   query-string>decode-uri-component: 0.5.1
   rollup>@rollup/rollup-android-arm-eabi: '-'
@@ -195,5 +204,10 @@ overrides:
   rollup>@rollup/rollup-win32-x64-msvc: '-'
   shell-quote: 1.11.0
   source-map-js: 1.2.2
+  # tar is only patched in 8.x; the extract() API used by Expo CLI is unchanged.
+  tar: 8.2.3
   undici: 6.29.1
+  'ws@>=6.0.0 <6.2.9': 6.2.9
+  'ws@>=7.0.0 <7.5.16': 7.5.16
+  'ws@>=8.0.0 <8.23.4': 8.23.4
   xcode>uuid: 11.1.1

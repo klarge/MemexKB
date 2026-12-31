@@ -42,3 +42,13 @@ even after the workspace audit was clean; npm does not inherit pnpm overrides.
 **How to apply:** Audit standalone runtime installs as well as the lockfile.
 Keep necessary overrides in their own npm manifests, and preserve legacy
 dependency APIs when restricting an override to vulnerable modern versions.
+A security override that crosses a major version needs its consumers exercised,
+not just a clean audit and typecheck.
+
+**Why:** tar 8 is a different API (no piping into extract), which silently broke
+Expo CLI template extraction while typechecks, builds and the Android JS export
+all passed. It needs a local Expo CLI patch; domutils 4 similarly drops
+domhandler re-exports.
+
+**How to apply:** Call the real consumer code paths after such an override, and
+recheck whether the Expo patch is still needed when upgrading the Expo SDK.
