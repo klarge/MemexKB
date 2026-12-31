@@ -1,6 +1,7 @@
 import { useCallback, useRef } from "react";
 import { useState } from "react";
-import { Download, Pencil } from "lucide-react";
+import { Download, Highlighter, Pencil } from "lucide-react";
+import { markupImageId } from "@/lib/image-markup";
 import { downloadStoredDiagram } from "@/lib/diagram-png";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 
@@ -77,6 +78,13 @@ export function ResizableImageView({ node, updateAttributes, selected, editor, g
         onKeyDown={(e) => e.stopPropagation()}
         className="mt-1 w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-center text-xs text-muted-foreground outline-none placeholder:text-muted-foreground/60 focus:border-border focus:bg-background"
       />
+      {editable && !isDiagram && markupImageId(node.attrs.src as string) !== null && (
+        <button type="button" contentEditable={false} onMouseDown={(e) => e.stopPropagation()}
+          onClick={() => window.dispatchEvent(new CustomEvent("lexikon:markup-image", { detail: { editor, src: node.attrs.src } }))}
+          className="absolute left-1 top-1 z-10 flex items-center gap-1 rounded border bg-background px-1.5 py-0.5 text-xs shadow-sm hover:bg-muted" data-testid="button-markup-image">
+          <Highlighter className="h-3 w-3" /> Mark up
+        </button>
+      )}
       {isDiagram && (
         <div className="absolute left-1 top-1 z-10 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100" contentEditable={false}>
           {editable && (

@@ -165,7 +165,7 @@ export async function canAccessArticleRecord(
   return article.visibility === "group" && articleGroupIds.some((gid) => userGroupIds.includes(gid));
 }
 
-async function canEditArticleRecord(article: VisibilityArticle, userId: number | undefined, userRole: string | undefined): Promise<boolean> {
+export async function canEditArticleRecord(article: VisibilityArticle, userId: number | undefined, userRole: string | undefined): Promise<boolean> {
   if (article.projectId !== null && article.projectId !== undefined) return canEditProjectDocument(article.projectId, userId, userRole);
   if (article.isLogEntry) return isAdmin(userRole) || article.createdById === userId;
   if (userRole !== "admin" && userRole !== "editor") return false;
@@ -1387,7 +1387,7 @@ router.get("/search", requireAuth, async (req, res) => {
 
 const LOCK_TTL_MS = 2 * 60 * 1000; // 2 minutes
 
-async function getActiveLock(articleId: number) {
+export async function getActiveLock(articleId: number) {
   const [lock] = await db
     .select({
       userId: editLocksTable.userId,

@@ -225,6 +225,13 @@
       "when": 1794355200000,
       "tag": "0031_board_favorites",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797724800000,
+      "tag": "0032_image_lineage",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { KIND_LABEL, normalizeKind } from "./content-paths";
+import { markupImageId } from "./image-markup";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Node, mergeAttributes } from "@tiptap/core";
 import {
@@ -225,7 +226,7 @@ function InfoboxCellInput({ value: savedValue, onChange: saveValue, className, p
   );
 }
 
-function InfoBoxView({ node, updateAttributes, deleteNode, selected }: NodeViewProps) {
+function InfoBoxView({ node, updateAttributes, deleteNode, selected, editor, extension }: NodeViewProps) {
   const [title, setTitle] = useInfoboxField((node.attrs.title as string) ?? "", (v) => updateAttributes({ title: v }));
   const rows: InfoBoxRow[] = safeParseRows(node.attrs.rows);
   const image = (node.attrs.image as string) ?? "";
@@ -339,6 +340,15 @@ function InfoBoxView({ node, updateAttributes, deleteNode, selected }: NodeViewP
               >
                 <X className="h-3 w-3" />
               </button>
+              {extension.options.markup && markupImageId(image) !== null && (
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent("lexikon:markup-image", { detail: { editor, src: image } }))}
+                  className="absolute top-1 left-1 bg-background/90 border rounded px-1.5 py-0.5 text-xs"
+                >
+                  Mark up
+                </button>
+              )}
             </div>
           ) : (
             /* Clicking the label opens the file picker; clicking elsewhere in the zone just focuses it for paste */
@@ -469,6 +479,11 @@ export const InfoBoxExtension = Node.create({
   atom: true,
   draggable: true,
   selectable: true,
+
+  addOptions() {
+    // Only editors that host the markup dialog show the button.
+    return { markup: false };
+  },
 
   addAttributes() {
     return {

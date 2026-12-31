@@ -48,6 +48,8 @@ import { WikilinkList, type WikilinkListHandle } from "@/lib/wikilink-list";
 import { DiagramEditorDialog } from "@/components/diagram-editor-dialog";
 import { ResizableImageView } from "@/lib/resizable-image";
 import { InfoBoxExtension } from "@/lib/infobox-extension";
+import { ImageMarkupDialog } from "@/components/image-markup-dialog";
+import { markupImageId } from "@/lib/image-markup";
 import { Citation, CitationSources } from "@/lib/citation-extension";
 import { CitationTools } from "@/components/citation-tools";
 import { AREA_BASE, AREA_KIND, KIND_AREA, KIND_LABEL, normalizeKind, type ContentArea } from "@/lib/content-paths";
@@ -128,6 +130,7 @@ function metaKeyFor(kind: string, subject: number | null, steps: StepDraft[]): s
 function replaceEditorDataImages(
   editorInstance: { isDestroyed: boolean; state: { doc: { descendants: (cb: (node: { type: { name: string }; attrs: Record<string, unknown> }, pos: number) => void) => void }; tr: { setNodeMarkup: (pos: number, type: undefined, attrs: Record<string, unknown>) => unknown; setMeta: (key: string, value: unknown) => unknown } }; view: { dispatch: (tr: unknown) => void } },
   replacements: Map<string, string>,
+  undoable = false,
 ): void {
   if (editorInstance.isDestroyed || replacements.size === 0) return;
   const { tr } = editorInstance.state;
@@ -148,7 +151,7 @@ function replaceEditorDataImages(
     }
   });
   if (changed) {
-    tr.setMeta("addToHistory", false);
+    if (!undoable) tr.setMeta("addToHistory", false);
     editorInstance.view.dispatch(tr);
   }
 }
@@ -432,7 +435,7 @@ export default function ArticleEdit({ params, area = "knowledge" }: { params?: {
       TableHeader,
       TableCell,
 
-      InfoBoxExtension,
+      InfoBoxExtension.configure({ markup: true }),
       Citation,
       CitationSources,
 
@@ -588,6 +591,22 @@ export default function ArticleEdit({ params, area = "knowledge" }: { params?: {
       },
     },
   });
+
+  const [markupSrc, setMarkupSrc] = useState<string | null>(null);
+  useEffect(() => {
+    const open = (event: Event) => {
+      const detail = (event as CustomEvent<{ editor: unknown; src: string }>).detail;
+      if (detail.editor === editorRef.current) setMarkupSrc(detail.src);
+    };
+    window.addEventListener("lexikon:markup-image", open);
+    return () => window.removeEventListener("lexikon:markup-image", open);
+  }, []);
+
+  const applyMarkup = ({ src, url, replacedIds }: { src: string; url: string; replacedIds: number[] }) => {
+    if (!editor) return;
+    // A redaction must not be undoable; plain shapes can be.
+    replaceEditorDataImages(editor as never, new Map([[src, url]]), replacedIds.length === 0);
+  };
 
   // ─── Load article into form ────────────────────────────────────────────────
   editorRef.current = editor;
@@ -1223,6 +1242,7 @@ export default function ArticleEdit({ params, area = "knowledge" }: { params?: {
                   if (url) editor.chain().focus().setLink({ href: url }).run();
                 }} className={editor.isActive("link") ? "bg-muted" : ""}><LinkIcon className="h-4 w-4" /></Button>
                 <Button type="button" variant="ghost" size="sm" title="Insert Draw.IO diagram" aria-label="Insert Draw.IO diagram" onClick={openInsertDiagram} data-testid="button-insert-diagram"><Workflow className="h-4 w-4" aria-hidden="true" /></Button>
+                <ImageMarkupDialog src={markupSrc} onClose={() => setMarkupSrc(null)} onSaved={applyMarkup} />
                 <DiagramEditorDialog
                   open={diagramTarget !== null}
                   source={diagramTarget?.mode === "edit" ? diagramTarget.src : null}
@@ -1504,6 +1524,7 @@ export default function ArticleEdit({ params, area = "knowledge" }: { params?: {
                 <li>Type <kbd className="bg-muted px-1 rounded border">[[</kbd> to link to another article with autocomplete.</li>
                 <li>You can paste or drag and drop images directly into the editor.</li>
                 <li>Drag the corner handle of any image to resize it.</li>
+                <li>Use "Mark up" on an image to add shapes, blur or redact.</li>
               </ul>
             </CardContent>
           </Card>

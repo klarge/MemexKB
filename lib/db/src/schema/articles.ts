@@ -74,8 +74,11 @@ export const articleImagesTable = pgTable("article_images", {
   filename: text("filename").notNull(),
   mimeType: text("mime_type").notNull(),
   data: text("data").notNull(),
+  // Root image id shared by every marked-up copy, so redaction can reach all
+  // of them. Deliberately not a foreign key: the root may be cleaned up.
+  lineageId: integer("lineage_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [index("article_images_lineage_idx").on(t.lineageId)]);
 
 export const articleVersionsTable = pgTable("article_versions", {
   id: serial("id").primaryKey(),
