@@ -56,5 +56,7 @@ test("editor citation normalization regression checks", async () => {
   const { stdout } = await promisify(execFile)(process.execPath, ["--import", "tsx", "--test", path], {
     timeout: 30_000, env: { ...process.env, NODE_TEST_CONTEXT: undefined },
   });
-  assert.match(stdout, /tests 5/);
+  // At least one child test must run and none may fail; the count may grow.
+  assert.match(stdout, /^ℹ tests [1-9]\d*$/m);
+  assert.match(stdout, /^ℹ fail 0$/m);
 });

@@ -28,7 +28,11 @@ test("the lockfile keeps every GitHub-reported dependency on a patched release",
     "ip-address": "10.7.6",
     qs: "6.17.1",
     "fast-uri": "3.1.9",
-    hono: "4.13.22",
+    hono: "4.13.28",
+    "css-what": "8.1.0",
+    "postcss-selector-parser": "7.1.8",
+    terser: "5.51.4",
+    "ua-parser-js": "1.0.42",
   };
   for (const [name, minimum] of Object.entries(minimums)) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -61,8 +65,8 @@ test("every ws release line in the lockfile is patched", () => {
 test("modern glob and minimatch are patched without replacing their legacy APIs", () => {
   const lock = readFileSync(new URL("../../../pnpm-lock.yaml", import.meta.url), "utf8");
   for (const [name, legacyMajor, patchedMajor, patchedMinor, patchedPatch] of [
-    ["glob", 7, 14, 0, 2],
-    ["minimatch", 3, 11, 0, 1],
+    ["glob", 7, 15, 0, 14],
+    ["minimatch", 3, 11, 0, 25],
   ] as const) {
     const versions = [...lock.matchAll(new RegExp(`^  ${name}@(\\d+)\\.(\\d+)\\.(\\d+):$`, "gm"))];
     assert.ok(versions.length, `${name} must be present`);
@@ -83,7 +87,7 @@ test("Docker installs the same patched SMTP dependency as the workspace", () => 
   assert.ok(docker.includes("COPY docker/runtime-package.json ./package.json"));
   assert.ok(docker.includes("npm install --omit=dev --no-package-lock"));
   assert.equal(runtime.dependencies.nodemailer, manifest.dependencies.nodemailer.replace(/^\^/, ""));
-  assert.equal(runtime.overrides.minimatch, "11.0.9");
+  assert.equal(runtime.overrides.minimatch, "11.0.31");
   for (const specifier of Object.values(runtime.dependencies) as string[]) {
     assert.doesNotMatch(specifier, /^(?:catalog|workspace|link):/);
   }
